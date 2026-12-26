@@ -1,0 +1,21 @@
+{
+  "author": "小茶软件说",
+  "dependencies": {
+    "js-yaml": "^4.1.0"
+  },
+  "description": "小茶代理 Windows 版 - 简捷的 Mihomo 内核代理客户端(分组/测速/系统代理/TUN)",
+  "devDependencies": {
+    "@electron/packager": "^18.3.6",
+    "electron": "^33.2.1"
+  },
+  "license": "MIT",
+  "main": "main.js",
+  "name": "xiaocha-proxy-windows",
+  "scripts": {
+    "build:win": "node scripts/fetch-core.js && npm run package:win",
+    "fetch-core": "node scripts/fetch-core.js",
+    "package:win": "electron-packager . xiaocha-proxy --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --extra-resource=resources/core --ignore=\"^/dist\" --ignore=\"^/resources\" --ignore=\"^/assets\"",
+    "start": "electron ."
+  },
+  "version": "0.1.0"
+}

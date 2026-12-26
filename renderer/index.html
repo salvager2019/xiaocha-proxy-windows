@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>小茶代理</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">茶</span> 小茶代理 <span id="ver" class="ver"></span></div>
+  <div class="head-right">
+    <div class="seg" id="modeSeg">
+      <button data-mode="rule">规则</button>
+      <button data-mode="global">全局</button>
+    </div>
+    <label class="tun" title="TUN 模式接管全部流量,需管理员权限运行">
+      <span>TUN</span>
+      <input type="checkbox" id="tunToggle">
+      <span class="switch"></span>
+    </label>
+    <button id="adminBtn" class="ghost" title="TUN 需要管理员权限">管理员重启</button>
+    <button id="connectBtn" class="connect">连接</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside>
+    <div class="side-title">分组</div>
+    <div id="groupList"></div>
+    <button id="addGroupBtn" class="side-btn">＋ 新建分组</button>
+    <div class="side-title" style="margin-top:18px">导入</div>
+    <button id="importSubBtn" class="side-btn">订阅链接导入</button>
+    <button id="importLinksBtn" class="side-btn">粘贴分享链接</button>
+    <button id="updateSubBtn" class="side-btn">更新当前订阅</button>
+    <div class="side-foot">
+      <button id="logBtn" class="ghost">日志</button>
+      <button id="dataDirBtn" class="ghost">数据目录</button>
+    </div>
+  </aside>
+
+  <main>
+    <div class="toolbar">
+      <input id="search" type="text" placeholder="搜索节点…">
+      <select id="sortSel">
+        <option value="default">默认排序</option>
+        <option value="delay">按延迟</option>
+        <option value="name">按名称</option>
+      </select>
+      <button id="testGroupBtn">测速本组</button>
+      <button id="testAllBtn">测速全部</button>
+      <select id="moveSel"><option value="">移动选中到…</option></select>
+      <button id="deleteBtn" class="danger">删除选中</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th class="c-check"><input type="checkbox" id="checkAll"></th>
+          <th>名称</th><th class="c-type">协议</th><th>服务器</th>
+          <th class="c-delay">延迟</th><th class="c-act">操作</th>
+        </tr></thead>
+        <tbody id="nodeBody"></tbody>
+      </table>
+      <div id="empty" class="empty" hidden>
+        还没有节点。左边「订阅链接导入」或「粘贴分享链接」加进来,<br>
+        支持 Clash YAML / base64 订阅和 vmess / vless / trojan / ss / hysteria2 / tuic / anytls 链接。
+      </div>
+    </div>
+  </main>
+</div>
+
+<footer>
+  <span id="statusDot" class="dot"></span>
+  <span id="statusText">未连接</span>
+  <span class="sep"></span>
+  <span id="duration"></span>
+  <span class="sep"></span>
+  <span id="traffic">↑ 0 B/s&nbsp;&nbsp;↓ 0 B/s</span>
+  <span class="sep"></span>
+  <span id="totals"></span>
+  <span class="spacer"></span>
+  <span id="coreText" class="muted"></span>
+</footer>
+
+<div id="modalMask" hidden>
+  <div class="modal">
+    <div class="modal-title" id="modalTitle"></div>
+    <div id="modalBody"></div>
+    <div class="modal-foot">
+      <button id="modalCancel">取消</button>
+      <button id="modalOk" class="connect">确定</button>
+    </div>
+  </div>
+</div>
+
+<div id="logDrawer" hidden>
+  <div class="log-head"><span>日志</span><button id="logClose" class="ghost">关闭</button></div>
+  <pre id="logText"></pre>
+</div>
+
+<div id="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
