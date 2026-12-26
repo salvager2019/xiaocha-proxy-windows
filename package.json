@@ -17,5 +17,5 @@
     "package:win": "electron-packager . xiaocha-proxy --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --extra-resource=resources/core --ignore=\"^/dist\" --ignore=\"^/resources\" --ignore=\"^/assets\"",
     "start": "electron ."
   },
-  "version": "0.1.0"
+  "version": "0.1.1"
 }

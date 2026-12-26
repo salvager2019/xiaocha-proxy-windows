@@ -3,6 +3,8 @@
 简捷的 Windows 代理客户端,Throne / v2rayN 的结合体:分组、测速、一键连接。
 界面中文,深浅色跟随系统,托盘常驻。
 
+版权所有 © 小茶软件说
+
 内核:[Mihomo](https://github.com/MetaCubeX/mihomo) v1.19.36(支持 Hysteria2 / TUIC / VLESS-Reality / VMess / Trojan / Shadowsocks / AnyTLS / Naive / Sudoku v2 等)。
 本仓库只放客户端源码(MIT);内核二进制不进仓库,构建时从 MetaCubeX 官方 release 下载打包,内核本身遵循 GPL-3.0。TUN 用的 wintun.dll 来自 [wintun.net](https://www.wintun.net) 官方包,构建时一并下载。
 
@@ -52,6 +54,9 @@ npm run build:win   # 下载内核+wintun,打包 win32-x64 到 dist/
 - `renderer/` 界面(原生 HTML/CSS/JS,无框架)
 - `scripts/fetch-core.js` 构建时下载内核与 wintun
 
-## License
+## 版权与 License
 
-MIT(客户端源码)。Mihomo 内核 GPL-3.0,wintun 按其官方许可。
+版权所有 © 小茶软件说
+
+客户端源码采用 MIT License(见 `LICENSE`),版权归小茶软件说所有;MIT 许可允许使用、复制、修改与分发,但须保留版权与许可声明。
+Mihomo 内核遵循 GPL-3.0,wintun 按其官方许可;内核与 wintun 二进制不进本仓库,构建时从官方 release 下载打包。

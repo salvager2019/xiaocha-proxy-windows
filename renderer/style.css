@@ -125,6 +125,7 @@ footer {
 .dot.on { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.2); }
 .sep { width: 1px; height: 14px; background: var(--border); }
 .spacer { flex: 1; } .muted { color: var(--muted); }
+.copyright { white-space: nowrap; font-size: 12px; }
 
 #modalMask {
   position: fixed; inset: 0; background: rgba(10,14,20,.45);
