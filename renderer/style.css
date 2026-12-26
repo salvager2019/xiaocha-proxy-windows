@@ -158,3 +158,9 @@ footer {
   box-shadow: 0 8px 28px rgba(0,0,0,.35); max-width: 80vw;
 }
 #toast[hidden] { display: none; }
+
+/* 内核错误横幅 */
+#coreBanner{display:flex;align-items:center;gap:10px;padding:8px 14px;background:#5a1f24;color:#ffd7da;font-size:13px}
+#coreBanner[hidden]{display:none}
+#coreBanner .msg{flex:1;word-break:break-all}
+#coreBanner button{background:#7a2b32;color:#fff;border:1px solid #a14a52;border-radius:6px;padding:4px 12px;cursor:pointer;white-space:nowrap}

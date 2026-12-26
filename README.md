@@ -8,6 +8,12 @@
 内核:[Mihomo](https://github.com/MetaCubeX/mihomo) v1.19.36(支持 Hysteria2 / TUIC / VLESS-Reality / VMess / Trojan / Shadowsocks / AnyTLS / Naive / Sudoku v2 等)。
 本仓库只放客户端源码(MIT);内核二进制不进仓库,构建时从 MetaCubeX 官方 release 下载打包,内核本身遵循 GPL-3.0。TUN 用的 wintun.dll 来自 [wintun.net](https://www.wintun.net) 官方包,构建时一并下载。
 
+## 更新日志
+
+- v0.1.2:修内核首启失败(原 DNS 配置触发 GeoIP 数据库下载,国内直连 GitHub 失败导致内核退出、测速全超时);7890/9090 被占用时自动换端口;内核启动失败界面红条报错+查看日志/重启内核按钮;日志落盘到数据目录 app.log
+- v0.1.1:加版权说明
+- v0.1.0:首版
+
 ## 功能
 
 - **导入**:订阅链接(Clash YAML / base64 通用订阅)、粘贴分享链接(vmess / vless / trojan / ss / hysteria2 / tuic / anytls,一行一个或整段 base64)

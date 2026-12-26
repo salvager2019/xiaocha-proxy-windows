@@ -7,13 +7,13 @@ const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
 const { parseLinks, parseSubscription } = require('./lib/parsers');
 
-const MIXED_PORT = 7890;
-const CTRL_PORT = 9090;
-const CTRL = `http://127.0.0.1:${CTRL_PORT}`;
+// 端口:优先 7890/9090,被别的客户端占了自动换,避免内核起不来
+let mixedPort = 7890, ctrlPort = 9090;
+const ctrlBase = () => `http://127.0.0.1:${ctrlPort}`;
 const isWin = process.platform === 'win32';
 
 let win = null, tray = null;
-let coreProc = null, coreReady = false, coreStarting = null;
+let coreProc = null, coreReady = false, coreStarting = null, coreError = null;
 let connected = false, connectedAt = null;
 let trafficTimer = null, lastTotals = null;
 let logLines = [];
@@ -54,12 +54,13 @@ function publicState() {
       type: n.proxy.type, server: n.proxy.server, port: n.proxy.port,
     })),
     settings: { mode: data.settings.mode, tun: data.settings.tun, selectedNodeId: data.settings.selectedNodeId },
-    connected, connectedAt, coreReady, version: app.getVersion(),
+    connected, connectedAt, coreReady, coreError, mixedPort, version: app.getVersion(),
   };
 }
 function pushState() { if (win && !win.isDestroyed()) win.webContents.send('state', publicState()); }
 function log(msg) {
   const line = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  try { fs.appendFileSync(path.join(userDir(), 'app.log'), line + '\n'); } catch { /* noop */ }
   logLines.push(line);
   if (logLines.length > 400) logLines = logLines.slice(-400);
   if (win && !win.isDestroyed()) win.webContents.send('log', line);
@@ -71,19 +72,23 @@ function buildConfig() {
   const proxies = data.nodes.map(n => ({ ...n.proxy, name: n.id }));
   const ids = proxies.map(p => p.name);
   const cfg = {
-    'mixed-port': MIXED_PORT,
+    'mixed-port': mixedPort,
     'allow-lan': false,
     mode: data.settings.mode === 'global' ? 'global' : 'rule',
     'log-level': 'info',
-    'external-controller': `127.0.0.1:${CTRL_PORT}`,
+    'external-controller': `127.0.0.1:${ctrlPort}`,
     secret: data.settings.secret,
     ipv6: false,
+    // 不用 GeoIP/GeoSite:首启要去 GitHub 下载数据库,国内直连失败会让内核直接退出
+    'geodata-mode': false,
+    'geo-auto-update': false,
     dns: {
       enable: true, ipv6: false, 'enhanced-mode': 'fake-ip',
       'fake-ip-range': '198.18.0.1/16',
       'default-nameserver': ['223.5.5.5', '119.29.29.29'],
       nameserver: ['https://dns.alidns.com/dns-query', 'https://doh.pub/dns-query'],
-      fallback: ['https://dns.google/dns-query', 'https://cloudflare-dns.com/dns-query'],
+      // 不要 fallback:默认 fallback-filter.geoip=true 会触发 MMDB 下载,下载失败内核退出
+      'fallback-filter': { geoip: false },
     },
     proxies: proxies.length ? proxies : [{ name: 'DIRECT-PLACEHOLDER', type: 'direct' }],
     'proxy-groups': [
@@ -114,7 +119,7 @@ async function api(method, p, body, timeoutMs = 8000) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(CTRL + p, {
+    const res = await fetch(ctrlBase() + p, {
       method, signal: ctrl.signal,
       headers: { Authorization: 'Bearer ' + data.settings.secret, 'Content-Type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
@@ -134,25 +139,85 @@ function stopCore() {
   coreReady = false;
 }
 
+const net = require('net');
+function portFree(port) {
+  return new Promise(resolve => {
+    const srv = net.createServer();
+    srv.once('error', () => resolve(false));
+    srv.listen(port, '127.0.0.1', () => srv.close(() => resolve(true)));
+  });
+}
+async function pickPorts() {
+  for (const cand of [7890, 17890, 27890, 37890]) {
+    if (await portFree(cand)) { mixedPort = cand; break; }
+  }
+  for (const cand of [9090, 19090, 29090, 39090]) {
+    if (cand !== mixedPort && await portFree(cand)) { ctrlPort = cand; break; }
+  }
+  if (mixedPort !== 7890 || ctrlPort !== 9090) {
+    log(`7890/9090 被占用,改用代理端口 ${mixedPort} / 控制端口 ${ctrlPort}`);
+  }
+}
+// 启动前用内核自带 -t 校验配置,坏节点/坏配置当场报清楚,不再只显示「内核未就绪」
+function validateConfig(exe, cfgPath) {
+  return new Promise((resolve, reject) => {
+    execFile(exe, ['-d', coreDir(), '-f', cfgPath, '-t'],
+      { cwd: path.dirname(exe), windowsHide: true, timeout: 20000 },
+      (err, stdout, stderr) => {
+        const out = String(stdout || '') + String(stderr || '');
+        out.split(/\r?\n/).filter(Boolean).forEach(l => log(l.slice(0, 300)));
+        if (!err) return resolve();
+        if (err.code === 'ENOENT' || err.code === 'EACCES' || err.code === 'EPERM') {
+          return reject(new Error('内核程序无法运行(可能被杀毒软件拦截或文件损坏): ' + exe));
+        }
+        const errLine = out.split(/\r?\n/).filter(l => /level=(error|fatal)/.test(l)).pop() || '';
+        const m = errLine.match(/msg="([^"]+)"/);
+        reject(new Error('内核配置校验失败: ' + (m ? m[1] : (errLine || err.message))));
+      });
+  });
+}
+
 async function startCore() {
   if (coreStarting) return coreStarting;
   coreStarting = (async () => {
     stopCore();
+    coreError = null;
+    await pickPorts();
     fs.mkdirSync(coreDir(), { recursive: true });
     // JSON 是 YAML 子集,mihomo 可直接读
     fs.writeFileSync(path.join(coreDir(), 'config.yaml'), JSON.stringify(buildConfig(), null, 2));
     const exe = coreExe();
     if (!fs.existsSync(exe)) {
-      log('找不到内核: ' + exe + '(开发模式先跑 npm run fetch-core)');
-      throw new Error('找不到 Mihomo 内核文件');
+      coreError = '找不到 Mihomo 内核文件: ' + exe + '(解压不完整或被杀毒软件删除,请重新解压并加白名单)';
+      log(coreError);
+      pushState();
+      throw new Error(coreError);
+    }
+    try {
+      await validateConfig(exe, path.join(coreDir(), 'config.yaml'));
+    } catch (e) {
+      coreError = e.message;
+      pushState();
+      throw e;
     }
     log('启动内核' + (data.settings.tun ? '(TUN 模式,需管理员权限)' : '') + '…');
     coreProc = spawn(exe, ['-d', coreDir(), '-f', path.join(coreDir(), 'config.yaml')], {
       cwd: path.dirname(exe), windowsHide: true,
     });
-    let exited = false;
-    coreProc.stdout.on('data', d => String(d).split(/\r?\n/).filter(Boolean).forEach(l => log(l.slice(0, 300))));
-    coreProc.stderr.on('data', d => String(d).split(/\r?\n/).filter(Boolean).forEach(l => log(l.slice(0, 300))));
+    let exited = false, lastErrLine = '';
+    const onCoreLine = d => String(d).split(/\r?\n/).filter(Boolean).forEach(l => {
+      if (/level=(error|fatal)/.test(l)) lastErrLine = l;
+      log(l.slice(0, 300));
+    });
+    coreProc.stdout.on('data', onCoreLine);
+    coreProc.stderr.on('data', onCoreLine);
+    coreProc.on('error', e => {
+      exited = true;
+      coreError = '内核进程启动失败: ' + e.message + '(可能被杀毒软件拦截,请加白名单后点「重启内核」)';
+      log(coreError);
+      coreReady = false; coreProc = null;
+      pushState(); updateTray();
+    });
     coreProc.on('exit', (code) => {
       exited = true;
       if (coreReady) log('内核已退出,代码 ' + code);
@@ -162,12 +227,20 @@ async function startCore() {
     });
     // 等 API 就绪
     for (let i = 0; i < 60; i++) {
-      if (exited) throw new Error('内核启动失败,看日志(端口被占/TUN 无管理员权限?)');
+      if (exited) {
+        if (!coreError) {
+          const m = lastErrLine.match(/msg="([^"]+)"/);
+          coreError = '内核启动失败' + (m ? ': ' + m[1] : '(端口被占/TUN 无管理员权限?)');
+        }
+        pushState();
+        throw new Error(coreError);
+      }
       try {
         const r = await api('GET', '/version', null, 1000);
         if (r.ok) {
           coreReady = true;
-          log('内核就绪 ' + (r.json && r.json.version ? r.json.version : ''));
+          coreError = null;
+          log('内核就绪 ' + (r.json && r.json.version ? r.json.version : '') + ' 代理端口 ' + mixedPort);
           await applySelection();
           pushState();
           return;
@@ -175,7 +248,9 @@ async function startCore() {
       } catch { /* retry */ }
       await new Promise(r => setTimeout(r, 300));
     }
-    throw new Error('内核启动超时');
+    coreError = '内核启动超时,点右下「日志」看原因,或关掉占用 7890/9090 的其他代理软件后重启内核';
+    pushState();
+    throw new Error(coreError);
   })();
   try { await coreStarting; } finally { coreStarting = null; }
 }
@@ -219,15 +294,16 @@ async function setSystemProxy() {
     };
     saveData();
   }
-  await regAdd('ProxyServer', 'REG_SZ', `127.0.0.1:${MIXED_PORT}`);
+  await regAdd('ProxyServer', 'REG_SZ', `127.0.0.1:${mixedPort}`);
   await regAdd('ProxyOverride', 'REG_SZ', 'localhost;127.*;192.168.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.2*;172.3*;<local>');
   await regAdd('ProxyEnable', 'REG_DWORD', 1);
-  log('系统代理已开启 127.0.0.1:' + MIXED_PORT);
+  log('系统代理已开启 127.0.0.1:' + mixedPort);
 }
 async function restoreSystemProxy() {
   if (!isWin || !data.prevProxy) return;
   const prev = data.prevProxy;
-  const wasOurs = (await regQuery('ProxyServer')) === `127.0.0.1:${MIXED_PORT}`;
+  const cur = await regQuery('ProxyServer');
+  const wasOurs = cur === `127.0.0.1:${mixedPort}` || cur === '127.0.0.1:7890';
   if (wasOurs) {
     if (prev.server) await regAdd('ProxyServer', 'REG_SZ', prev.server); else await regDelete('ProxyServer');
     if (prev.override) await regAdd('ProxyOverride', 'REG_SZ', prev.override); else await regDelete('ProxyOverride');
@@ -411,6 +487,7 @@ function registerIpc() {
     pushState();
   });
   handle('openDataDir', () => shell.openPath(userDir()));
+  handle('restartCore', async () => { await startCore(); pushState(); });
 }
 
 // ---------------- 流量推送 ----------------
@@ -469,6 +546,10 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', () => { if (win) { win.show(); win.focus(); } });
   app.whenReady().then(async () => {
+    try {
+      const lf = path.join(userDir(), 'app.log');
+      if (fs.existsSync(lf) && fs.statSync(lf).size > 1024 * 1024) fs.writeFileSync(lf, '');
+    } catch { /* noop */ }
     loadData();
     registerIpc();
     createWindow();

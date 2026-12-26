@@ -104,7 +104,14 @@ function render() {
   $('#statusText').textContent = state.connected
     ? '已连接 · ' + (sel ? sel.name : '') + (state.settings.tun ? '(TUN)' : '(系统代理)')
     : (sel ? '未连接 · 已选 ' + sel.name : '未连接');
-  $('#coreText').textContent = state.coreReady ? '内核运行中 · 127.0.0.1:7890' : '内核未就绪';
+  $('#coreText').textContent = state.coreReady
+    ? '内核运行中 · 127.0.0.1:' + (state.mixedPort || 7890)
+    : '内核未就绪';
+  const banner = $('#coreBanner');
+  if (!state.coreReady && state.coreError) {
+    $('#coreBannerMsg').textContent = '⚠ ' + state.coreError;
+    banner.hidden = false;
+  } else banner.hidden = true;
   updateDuration();
 }
 function updateDuration() {
@@ -286,6 +293,11 @@ $('#logBtn').onclick = async () => {
   $('#logText').scrollTop = $('#logText').scrollHeight;
 };
 $('#logClose').onclick = () => { $('#logDrawer').hidden = true; };
+$('#coreLogBtn').onclick = () => $('#logBtn').click();
+$('#coreRestartBtn').onclick = async () => {
+  toast('正在重启内核…');
+  try { await call('restartCore'); toast('内核已就绪'); } catch { /* toast 已提示 */ }
+};
 $('#dataDirBtn').onclick = () => call('openDataDir').catch(() => {});
 
 window.api.onState(s => { state = s; render(); });
