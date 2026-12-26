@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, Tray, Menu, shell, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, shell, nativeImage, dialog } = require('electron');
 const ICONS = require('./lib/icon');
 const path = require('path');
 const fs = require('fs');
@@ -488,6 +488,30 @@ function registerIpc() {
   });
   handle('openDataDir', () => shell.openPath(userDir()));
   handle('restartCore', async () => { await startCore(); pushState(); });
+  handle('exportLogs', async () => {
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '').replace(/(\d{8})(\d{4})/, '$1-$2');
+    const r = await dialog.showSaveDialog(win, {
+      title: '导出日志',
+      defaultPath: `小茶代理日志-${stamp}.txt`,
+      filters: [{ name: '文本文件', extensions: ['txt'] }],
+    });
+    if (r.canceled || !r.filePath) return null;
+    let disk = '';
+    try { disk = fs.readFileSync(path.join(userDir(), 'app.log'), 'utf8'); } catch { /* noop */ }
+    const header = [
+      '小茶代理 Windows 版日志',
+      '版本: v' + app.getVersion(),
+      '导出时间: ' + new Date().toLocaleString(),
+      '内核状态: ' + (coreReady ? '运行中,代理端口 ' + mixedPort : '未就绪' + (coreError ? ' - ' + coreError : '')),
+      '节点数: ' + data.nodes.length + ' 分组数: ' + data.groups.length,
+      '----------------------------------------',
+      '',
+    ].join('\n');
+    // 优先导出落盘的完整日志,没有再用内存里的
+    fs.writeFileSync(r.filePath, header + (disk || logLines.join('\n')) + '\n', 'utf8');
+    log('日志已导出: ' + r.filePath);
+    return r.filePath;
+  });
 }
 
 // ---------------- 流量推送 ----------------

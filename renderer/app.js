@@ -293,6 +293,10 @@ $('#logBtn').onclick = async () => {
   $('#logText').scrollTop = $('#logText').scrollHeight;
 };
 $('#logClose').onclick = () => { $('#logDrawer').hidden = true; };
+$('#logExport').onclick = async () => {
+  const f = await call('exportLogs').catch(() => null);
+  if (f) toast('日志已导出: ' + f);
+};
 $('#coreLogBtn').onclick = () => $('#logBtn').click();
 $('#coreRestartBtn').onclick = async () => {
   toast('正在重启内核…');
